@@ -146,14 +146,13 @@ export function AppointmentForm({
             </div>
             {slotMsg ? <p className="mt-3 text-sm text-warning">{slotMsg}</p> : null}
             {slots && slots.length ? (
-              <div className="mt-3 flex flex-wrap gap-2" role="list" aria-label="Open slots">
+              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Open slots">
                 {slots.map((s) => {
                   const active = slotTime(s) === time && (s.technicianId ?? "") === technicianId;
                   return (
                     <button
                       key={`${s.startsAt}-${s.technicianId}-${s.bayId}`}
                       type="button"
-                      role="listitem"
                       aria-pressed={active}
                       onClick={() => applySlot(s)}
                       className={cn("rounded-lg border px-3 py-1.5 text-left text-xs hover:border-brand", active ? "border-brand bg-brand/15" : "border-border-strong bg-surface")}

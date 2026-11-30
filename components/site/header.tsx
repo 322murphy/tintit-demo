@@ -36,7 +36,7 @@ export function SiteHeader({ logoUrl, companyName, phone, automotive, primary, s
   }, []);
 
   return (
-    <header className={cn("sticky top-0 z-40 border-b backdrop-blur-xl transition-colors duration-300", scrolled ? "border-border bg-bg/92" : "border-white/[0.06] bg-bg/75")}>
+    <header className={cn("sticky top-0 z-40 border-b bg-bg transition-[border-color,box-shadow] duration-300", scrolled ? "border-border shadow-[0_12px_32px_-16px_rgba(0,0,0,0.9)]" : "border-white/[0.06]")}>
       <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center gap-4 px-5 sm:px-8 xl:h-20">
         <Link href="/" className="-ml-1 flex shrink-0 items-center rounded-sm p-1" aria-label={`${companyName} home`}>
           <img src={logoUrl} alt={companyName} width={1024} height={336} className="h-9 w-auto mix-blend-lighten [filter:contrast(1.15)] xl:h-11" />
@@ -248,7 +248,7 @@ function MobileNav({ logoUrl, companyName, phone, automotive, primary, secondary
       >
         {open ? (
           <div className="flex min-h-full flex-col">
-            <div className="sticky top-0 z-10 flex h-[72px] items-center justify-between border-b border-border bg-bg/95 px-5 backdrop-blur">
+            <div className="sticky top-0 z-10 flex h-[72px] items-center justify-between border-b border-border bg-bg px-5">
               <img src={logoUrl} alt={companyName} width={1024} height={336} className="h-8 w-auto mix-blend-lighten [filter:contrast(1.15)]" />
               <button type="button" onClick={close} className="inline-flex size-11 items-center justify-center rounded-sm border border-white/15 hover:border-white/40">
                 <X className="size-5" strokeWidth={1.75} aria-hidden />

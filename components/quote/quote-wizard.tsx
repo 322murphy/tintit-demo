@@ -299,8 +299,27 @@ export function QuoteWizard({ catalog, years, makes, initial, prefill }: { catal
 
   const summary = <Summary catalog={catalog} s={s} make={make} cls={cls} quote={quote} preview={preview} busy={previewBusy} needsReview={needsReview} step={step} />;
 
+  const back = () => {
+    if (step === 1) {
+      setService(null);
+      goTo(0);
+    } else goTo(step - 1);
+  };
+  const bar = (
+    <MobileBar
+      quote={needsReview ? null : quote}
+      busy={previewBusy && step >= 2}
+      onBack={back}
+      onNext={step < 4 ? () => goTo(step + 1) : undefined}
+      submitForm={step === 4 ? "quote-contact-form" : undefined}
+      disabled={!valid || pending}
+      pending={pending}
+      label={step === 4 ? (needsReview ? "Send" : "See my quote") : "Continue"}
+    />
+  );
+
   return (
-    <Frame topRef={topRef} eyebrow="Instant quote" title={AUTO_STEPS[step - 1]} steps={AUTO_STEPS} current={step - 1} aside={summary}>
+    <Frame topRef={topRef} eyebrow="Instant quote" title={AUTO_STEPS[step - 1]} steps={AUTO_STEPS} current={step - 1} aside={summary} bar={bar}>
       {step === 1 ? (
         <div className="space-y-8">
           <div>
@@ -394,7 +413,7 @@ export function QuoteWizard({ catalog, years, makes, initial, prefill }: { catal
                     const off = q && !q.ok;
                     return (
                       <ChoiceCard key={f.id} selected={s.filmId === f.id} onClick={() => set({ filmId: f.id })} disabled={Boolean(off)} className="flex h-full flex-col">
-                        {f.tier ? <span className={cn("inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-widest", f.tier === "best" ? "bg-brand text-brand-ink" : "bg-surface-3 text-fg")}>{TIER_LABELS[f.tier]}</span> : null}
+                        {f.tier ? <span className={cn("self-start rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-widest", f.tier === "best" ? "bg-brand text-brand-ink" : "bg-surface-3 text-fg")}>{TIER_LABELS[f.tier]}</span> : null}
                         <p className="mt-3 font-display text-xl font-bold uppercase leading-tight">{f.name}</p>
                         <p className="text-xs font-semibold uppercase tracking-wide text-brand">{f.technologyLabel}</p>
                         {f.technologyNote ? <p className="mt-2 text-sm text-muted">{f.technologyNote}</p> : null}
@@ -463,7 +482,7 @@ export function QuoteWizard({ catalog, years, makes, initial, prefill }: { catal
       ) : null}
 
       <div className="mt-10 hidden items-center justify-between gap-3 lg:flex">
-        <button type="button" onClick={() => (step === 1 ? (setService(null), goTo(0)) : goTo(step - 1))} className={buttonClass("ghost", "lg")}>
+        <button type="button" onClick={back} className={buttonClass("ghost", "lg")}>
           <ArrowLeft className="size-4" aria-hidden /> Back
         </button>
         {step < 4 ? (
@@ -472,17 +491,6 @@ export function QuoteWizard({ catalog, years, makes, initial, prefill }: { catal
           </button>
         ) : null}
       </div>
-
-      <MobileBar
-        quote={needsReview ? null : quote}
-        busy={previewBusy && step >= 2}
-        onBack={() => (step === 1 ? (setService(null), goTo(0)) : goTo(step - 1))}
-        onNext={step < 4 ? () => goTo(step + 1) : undefined}
-        submitForm={step === 4 ? "quote-contact-form" : undefined}
-        disabled={!valid || pending}
-        pending={pending}
-        label={step === 4 ? (needsReview ? "Send" : "See my quote") : "Continue"}
-      />
     </Frame>
   );
 }

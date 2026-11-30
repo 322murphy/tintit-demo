@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { filmProducts, filmRolls, inventoryItems, jobs, locations, materialReservations, suppliers, users } from "@/lib/db/schema";
 import { requireStaff, can } from "@/lib/auth/session";
