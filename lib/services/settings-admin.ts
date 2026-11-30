@@ -364,7 +364,7 @@ export async function queueCounts(db: DbOrTx, orgId: string) {
     .from(backgroundJobs)
     .where(eq(backgroundJobs.orgId, orgId))
     .groupBy(backgroundJobs.status);
-  const out: Record<string, number> = { queued: 0, running: 0, succeeded: 0, failed: 0, cancelled: 0 };
+  const out = { queued: 0, running: 0, succeeded: 0, failed: 0, cancelled: 0 };
   for (const r of rows) out[r.status] = r.n;
   const [{ due }] = await db
     .select({ due: sql<number>`count(*)::int` })

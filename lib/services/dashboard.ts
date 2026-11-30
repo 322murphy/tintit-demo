@@ -43,7 +43,7 @@ export const RECEIVED_PAYMENT_STATUSES = ["succeeded", "partially_refunded", "re
 
 export const METRIC_DEFINITIONS: Record<string, string> = {
   revenue:
-    "Cash basis. Sum of payments received in the period (status succeeded, partially refunded, refunded or disputed — i.e. money that was actually collected, including deposits) minus succeeded refunds issued in the period. Credit notes and deposit applications are not cash and are excluded. Location = the payment's invoice location.",
+    "Cash basis. Sum of payments received in the period (status succeeded, partially refunded, refunded or disputed — i.e. money that was actually collected, including deposits) minus succeeded refunds issued in the period (lost chargebacks are recorded as refunds). Credit notes and deposit applications are not cash and are excluded. Location = the payment's invoice location.",
   newLeads: "Count of leads created in the period (any source, any stage).",
   openEstimates: "Snapshot now: estimates with status Sent or Viewed. Value = sum of their headline totals (incl. tax).",
   acceptedEstimates: "Estimates whose acceptance date falls in the period (status Accepted or Converted to a job).",
@@ -124,7 +124,7 @@ export function standardPeriods(tz: string) {
 /* ───────────────────────────── SQL helpers ───────────────────────────── */
 
 const R = (s: string) => sql.raw(s);
-const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
+export const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 
 /** Driver-agnostic row extraction for db.execute (PGlite returns {rows}, postgres-js returns an array). */
 export async function rows<T>(db: DbOrTx, query: SQL): Promise<T[]> {
@@ -132,7 +132,7 @@ export async function rows<T>(db: DbOrTx, query: SQL): Promise<T[]> {
   return Array.isArray(res) ? res : (res.rows ?? []);
 }
 
-const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+export const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 
 export function inList(col: string, ids: string[] | null): SQL {
   if (ids === null) return sql`true`;
@@ -140,7 +140,7 @@ export function inList(col: string, ids: string[] | null): SQL {
   return sql`${R(col)} in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`;
 }
 
-function between(col: string, p: Period): SQL {
+export function between(col: string, p: Period): SQL {
   return sql`${R(col)} >= ${ts(p.from)} and ${R(col)} < ${ts(p.to)}`;
 }
 
@@ -158,19 +158,19 @@ export function jobCond(a: string, f: DashFilters): SQL {
 
 const hasJobFilter = (f: DashFilters) => Boolean(f.category || f.employeeId);
 
-function paymentCond(a: string, f: DashFilters): SQL {
+export function paymentCond(a: string, f: DashFilters): SQL {
   const loc = inList(`${a}.location_id`, f.locationIds);
   if (!hasJobFilter(f)) return loc;
   return sql`${loc} and exists (select 1 from payment_allocations fpa join invoices fpi on fpi.id = fpa.invoice_id join jobs fpj on fpj.id = fpi.job_id where fpa.payment_id = ${R(a)}.id and ${jobCond("fpj", f)})`;
 }
 
-function invoiceCond(a: string, f: DashFilters): SQL {
+export function invoiceCond(a: string, f: DashFilters): SQL {
   const loc = inList(`${a}.location_id`, f.locationIds);
   if (!hasJobFilter(f)) return loc;
   return sql`${loc} and exists (select 1 from jobs fij where fij.id = ${R(a)}.job_id and ${jobCond("fij", f)})`;
 }
 
-function estimateCond(a: string, f: DashFilters): SQL {
+export function estimateCond(a: string, f: DashFilters): SQL {
   const parts: SQL[] = [inList(`${a}.location_id`, f.locationIds)];
   if (f.category === "automotive") parts.push(sql`(${R(a)}.kind = 'automotive' or (${R(a)}.kind = 'manual' and ${R(a)}.property_id is null))`);
   else if (f.category) parts.push(sql`${R(a)}.property_id in (select id from properties where kind = ${f.category})`);
@@ -178,14 +178,14 @@ function estimateCond(a: string, f: DashFilters): SQL {
   return sql.join(parts, sql` and `);
 }
 
-function leadCond(a: string, f: DashFilters): SQL {
+export function leadCond(a: string, f: DashFilters): SQL {
   const parts: SQL[] = [inList(`${a}.location_id`, f.locationIds)];
   if (f.category) parts.push(sql`${R(a)}.service_category = ${f.category}`);
   if (f.employeeId) parts.push(sql`${R(a)}.assigned_to = ${f.employeeId}::uuid`);
   return sql.join(parts, sql` and `);
 }
 
-function apptCond(a: string, f: DashFilters): SQL {
+export function apptCond(a: string, f: DashFilters): SQL {
   const parts: SQL[] = [inList(`${a}.location_id`, f.locationIds)];
   if (f.category === "automotive") parts.push(sql`${R(a)}.vehicle_id is not null`);
   else if (f.category) parts.push(sql`${R(a)}.property_id in (select id from properties where kind = ${f.category})`);
@@ -193,7 +193,7 @@ function apptCond(a: string, f: DashFilters): SQL {
   return sql.join(parts, sql` and `);
 }
 
-function customerCond(a: string, f: DashFilters): SQL {
+export function customerCond(a: string, f: DashFilters): SQL {
   const parts: SQL[] = [inList(`${a}.location_id`, f.locationIds), sql`${R(a)}.deleted_at is null`, sql`${R(a)}.merged_into_id is null`];
   if (f.category === "automotive") parts.push(sql`${R(a)}.type in ('individual','dealership','fleet')`);
   else if (f.category === "residential") parts.push(sql`${R(a)}.type = 'residential'`);
@@ -202,10 +202,10 @@ function customerCond(a: string, f: DashFilters): SQL {
   return sql.join(parts, sql` and `);
 }
 
-const statusIn = (col: string, list: readonly string[]) => sql`${R(col)} in (${sql.join(list.map((s) => sql`${s}`), sql`, `)})`;
+export const statusIn = (col: string, list: readonly string[]) => sql`${R(col)} in (${sql.join(list.map((s) => sql`${s}`), sql`, `)})`;
 
 /** Pre-tax job price: final invoice (subtotal − discount, incl. change orders) → accepted option → price total backed out of tax. */
-const jobPreTax = (j: string) =>
+export const jobPreTax = (j: string) =>
   sql`coalesce(
     (select fi.subtotal_cents - fi.discount_cents from invoices fi where fi.job_id = ${R(j)}.id and fi.kind = 'final' and fi.status <> 'void' order by fi.created_at limit 1),
     (select o.subtotal_cents - o.discount_cents from estimates e2 join estimate_options o on o.id = e2.selected_option_id where e2.id = ${R(j)}.estimate_id),

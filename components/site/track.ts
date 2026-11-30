@@ -13,7 +13,8 @@ export type ConversionEvent =
   | "appointment_started"
   | "appointment_confirmed"
   | "deposit_paid"
-  | "purchase_completed";
+  | "purchase_completed"
+  | "visualizer_to_quote";
 
 const ONCE_PER_SESSION: ConversionEvent[] = ["quote_started", "appointment_started"];
 

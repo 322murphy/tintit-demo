@@ -144,8 +144,7 @@ export function SiteFooter({ site, nav }: { site: SiteContext; nav: ReturnType<t
         <div className="grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <Link href="/" aria-label={`${c.name} home`} className="inline-block">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={c.logoUrl} alt={c.name} width={1024} height={336} loading="lazy" className="h-11 w-auto mix-blend-lighten" />
+              <img src={c.logoUrl} alt={c.name} width={1024} height={336} loading="lazy" className="h-11 w-auto mix-blend-lighten [filter:contrast(1.15)]" />
             </Link>
             {c.tagline ? <p className="mt-6 max-w-xs text-sm leading-relaxed text-muted">{c.tagline}</p> : null}
             <ul className="mt-6 space-y-1 text-sm">

@@ -181,7 +181,6 @@ export function PageHero({
     <section className="relative isolate overflow-hidden border-b border-border bg-bg">
       {image ? (
         <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={image} alt="" width={1920} height={1080} fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-45" />
           <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-bg via-bg/85 to-bg/40" />
           <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-transparent to-bg/60" />

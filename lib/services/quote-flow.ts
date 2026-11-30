@@ -17,6 +17,8 @@ import { addDaysToKey, formatInTz, zonedDateKey } from "@/lib/dates";
 import { badRequest } from "@/lib/errors";
 import { vehicleLabel } from "@/lib/utils";
 
+const first = <T>(rows: T[]): T | null => rows[0] ?? null;
+
 /* ─────────────────────────────── Instant quote ─────────────────────────────── */
 
 const SPEC_LABELS: Record<string, string> = {
@@ -105,7 +107,7 @@ function cleanCoverage(keys: CoverageKey[]) {
 
 /** Authoritative server-side pricing for every active automotive film. */
 export async function previewAutoQuote(db: DbOrTx, orgId: string, sel: QuoteSelection): Promise<QuotePreview> {
-  const [cls] = await db.select().from(vehicleClasses).where(and(eq(vehicleClasses.orgId, orgId), eq(vehicleClasses.id, sel.vehicleClassId))).limit(1);
+  const cls = first(await db.select().from(vehicleClasses).where(and(eq(vehicleClasses.orgId, orgId), eq(vehicleClasses.id, sel.vehicleClassId))).limit(1));
   if (!cls) throw badRequest("Choose a vehicle type.");
   const films = await listFilms(db, orgId, "automotive");
   const code = sel.discountCode?.trim().toUpperCase() || null;
@@ -159,9 +161,9 @@ export type InstantQuoteInput = {
  */
 export async function createInstantQuote(db: Db, orgId: string, input: InstantQuoteInput, meta: { ip: string | null }) {
   return db.transaction(async (tx) => {
-    const [cls] = await tx.select().from(vehicleClasses).where(and(eq(vehicleClasses.orgId, orgId), eq(vehicleClasses.id, input.selection.vehicleClassId))).limit(1);
+    const cls = first(await tx.select().from(vehicleClasses).where(and(eq(vehicleClasses.orgId, orgId), eq(vehicleClasses.id, input.selection.vehicleClassId))).limit(1));
     if (!cls) throw badRequest("Choose a vehicle type.", { vehicleClassId: "Choose a vehicle type" });
-    const [loc] = await tx.select().from(locations).where(and(eq(locations.orgId, orgId), eq(locations.id, input.selection.locationId), eq(locations.isActive, true))).limit(1);
+    const loc = first(await tx.select().from(locations).where(and(eq(locations.orgId, orgId), eq(locations.id, input.selection.locationId), eq(locations.isActive, true))).limit(1));
     if (!loc) throw badRequest("Choose a studio.", { locationId: "Choose a studio" });
     const coverage = cleanCoverage(input.selection.coverage);
     const removal = Array.from(new Set(input.selection.removal.filter(isCoverageKey)));
@@ -253,7 +255,7 @@ export async function createPropertyRequest(db: Db, orgId: string, input: Proper
   return db.transaction(async (tx) => {
     let locationId: string | null = null;
     if (input.locationId) {
-      const [loc] = await tx.select({ id: locations.id }).from(locations).where(and(eq(locations.orgId, orgId), eq(locations.id, input.locationId))).limit(1);
+      const loc = first(await tx.select({ id: locations.id }).from(locations).where(and(eq(locations.orgId, orgId), eq(locations.id, input.locationId))).limit(1));
       locationId = loc?.id ?? null;
     }
     const { customer } = await findOrCreateCustomer(
@@ -318,7 +320,7 @@ export type SlotQuery = { locationId: string; durationMin: number; needsBay: boo
 
 /** Open dates (with slot counts) for the booking date strip. */
 export async function bookingDates(db: DbOrTx, orgId: string, q: SlotQuery, days = 14) {
-  const [loc] = await db.select().from(locations).where(and(eq(locations.orgId, orgId), eq(locations.id, q.locationId))).limit(1);
+  const loc = first(await db.select().from(locations).where(and(eq(locations.orgId, orgId), eq(locations.id, q.locationId))).limit(1));
   if (!loc) throw badRequest("Unknown studio.");
   const today = zonedDateKey(new Date(), loc.timezone);
   const max = Math.min(days, loc.bookingRules.maxDaysAhead);
@@ -342,17 +344,17 @@ export async function bookingSlots(db: DbOrTx, orgId: string, q: SlotQuery & { d
 export async function estimateBookingContext(db: DbOrTx, raw: string | null | undefined) {
   const tok = await resolveToken(db, raw, "estimate");
   if (!tok?.entityId) return { kind: "invalid" as const };
-  const [est] = await db.select().from(estimates).where(and(eq(estimates.id, tok.entityId), eq(estimates.orgId, tok.orgId))).limit(1);
+  const est = first(await db.select().from(estimates).where(and(eq(estimates.id, tok.entityId), eq(estimates.orgId, tok.orgId))).limit(1));
   if (!est) return { kind: "invalid" as const };
   if (!["accepted", "converted"].includes(est.status)) return { kind: "not_accepted" as const, estimate: est };
-  const [job] = await db.select().from(jobs).where(and(eq(jobs.estimateId, est.id), eq(jobs.orgId, est.orgId))).limit(1);
-  const [location] = est.locationId ? await db.select().from(locations).where(eq(locations.id, est.locationId)).limit(1) : [];
+  const job = first(await db.select().from(jobs).where(and(eq(jobs.estimateId, est.id), eq(jobs.orgId, est.orgId))).limit(1));
+  const location = first(est.locationId ? await db.select().from(locations).where(eq(locations.id, est.locationId)).limit(1) : []);
   if (!job || !location) return { kind: "invalid" as const };
-  const [customer] = await db.select().from(customers).where(eq(customers.id, est.customerId)).limit(1);
-  const [vehicle] = est.vehicleId ? await db.select().from(vehicles).where(eq(vehicles.id, est.vehicleId)).limit(1) : [];
-  const [option] = est.selectedOptionId ? await db.select().from(estimateOptions).where(eq(estimateOptions.id, est.selectedOptionId)).limit(1) : [];
-  const [film] = option?.filmProductId ? await db.select().from(filmProducts).where(eq(filmProducts.id, option.filmProductId)).limit(1) : [];
-  const [deposit] = await db.select().from(invoices).where(and(eq(invoices.estimateId, est.id), eq(invoices.kind, "deposit"), ne(invoices.status, "void"))).limit(1);
+  const customer = first(await db.select().from(customers).where(eq(customers.id, est.customerId)).limit(1));
+  const vehicle = first(est.vehicleId ? await db.select().from(vehicles).where(eq(vehicles.id, est.vehicleId)).limit(1) : []);
+  const option = first(est.selectedOptionId ? await db.select().from(estimateOptions).where(eq(estimateOptions.id, est.selectedOptionId)).limit(1) : []);
+  const film = first(option?.filmProductId ? await db.select().from(filmProducts).where(eq(filmProducts.id, option.filmProductId)).limit(1) : []);
+  const deposit = first(await db.select().from(invoices).where(and(eq(invoices.estimateId, est.id), eq(invoices.kind, "deposit"), ne(invoices.status, "void"))).limit(1));
   const pricing = await getSetting(db, est.orgId, "pricing");
   const policies = await getSetting(db, est.orgId, "policies");
   const now = new Date();

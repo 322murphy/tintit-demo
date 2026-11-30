@@ -491,11 +491,11 @@ function titleish(s: string) {
   return s.length > 3 ? s.charAt(0) + s.slice(1).toLowerCase() : s;
 }
 
-function Frame({ topRef, eyebrow, title, steps, current, aside, children }: { topRef: React.RefObject<HTMLDivElement | null>; eyebrow: string; title: string; steps: string[] | null; current: number; aside?: React.ReactNode; children: React.ReactNode }) {
+function Frame({ topRef, eyebrow, title, steps, current, aside, bar, children }: { topRef: React.RefObject<HTMLDivElement | null>; eyebrow: string; title: string; steps: string[] | null; current: number; aside?: React.ReactNode; bar?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="theme-site min-h-[80vh] bg-bg text-fg">
-      <div ref={topRef} className="scroll-mt-24" />
-      <div className="sticky top-[var(--site-header-h,0px)] z-30 border-b border-border bg-bg/90 backdrop-blur">
+      <div ref={topRef} className="scroll-mt-[72px] xl:scroll-mt-20" />
+      <div className="sticky top-[72px] z-30 border-b border-border bg-bg/90 backdrop-blur xl:top-20">
         <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
           <div className="flex items-end justify-between gap-3">
             <div className="min-w-0">
@@ -517,10 +517,11 @@ function Frame({ topRef, eyebrow, title, steps, current, aside, children }: { to
         </div>
         {aside ? (
           <aside className="hidden lg:block" aria-label="Quote summary">
-            <div className="sticky top-[calc(var(--site-header-h,0px)+7.5rem)]">{aside}</div>
+            <div className="sticky top-[calc(72px+8rem)] xl:top-[calc(80px+8rem)]">{aside}</div>
           </aside>
         ) : null}
       </div>
+      {bar}
     </div>
   );
 }

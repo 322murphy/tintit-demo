@@ -39,11 +39,10 @@ export function SiteHeader({ logoUrl, companyName, phone, automotive, primary, s
     <header className={cn("sticky top-0 z-40 border-b backdrop-blur-xl transition-colors duration-300", scrolled ? "border-border bg-bg/92" : "border-white/[0.06] bg-bg/75")}>
       <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center gap-4 px-5 sm:px-8 xl:h-20">
         <Link href="/" className="-ml-1 flex shrink-0 items-center rounded-sm p-1" aria-label={`${companyName} home`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logoUrl} alt={companyName} width={1024} height={336} className="h-9 w-auto mix-blend-lighten xl:h-11" />
+          <img src={logoUrl} alt={companyName} width={1024} height={336} className="h-9 w-auto mix-blend-lighten [filter:contrast(1.15)] xl:h-11" />
         </Link>
 
-        <nav aria-label="Main" className="ml-4 hidden flex-1 items-center xl:flex">
+        <nav aria-label="Main" className="ml-2 hidden flex-1 items-center xl:flex 2xl:ml-6">
           <ul className="flex items-center">
             {automotive.length ? (
               <li>
@@ -74,13 +73,13 @@ export function SiteHeader({ logoUrl, companyName, phone, automotive, primary, s
           ) : null}
           <Link
             href="/book"
-            className="hidden min-h-11 items-center rounded-sm border border-white/20 px-4 font-display text-[15px] font-semibold uppercase tracking-[0.12em] text-fg transition-colors hover:border-white/60 lg:inline-flex"
+            className="hidden min-h-11 items-center whitespace-nowrap rounded-sm border border-white/20 px-4 font-display text-[15px] font-semibold uppercase tracking-[0.12em] text-fg transition-colors hover:border-white/60 lg:inline-flex"
           >
             Book
           </Link>
           <Link
             href="/quote"
-            className="hidden min-h-11 items-center gap-2 rounded-sm bg-brand px-4 font-display text-[15px] font-semibold uppercase tracking-[0.12em] text-brand-ink transition-[filter] hover:brightness-110 sm:inline-flex"
+            className="hidden min-h-11 items-center gap-2 whitespace-nowrap rounded-sm bg-brand px-4 font-display text-[15px] font-semibold uppercase tracking-[0.12em] text-brand-ink transition-[filter] hover:brightness-110 sm:inline-flex"
           >
             Instant quote
           </Link>
@@ -97,9 +96,9 @@ function NavItem({ href, active, children }: { href: string; active: boolean; ch
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex min-h-11 items-center px-3 text-[13px] font-medium uppercase tracking-[0.12em] transition-colors",
+        "relative flex min-h-11 items-center whitespace-nowrap px-2.5 font-display text-[15px] font-medium uppercase tracking-[0.1em] transition-colors 2xl:px-3.5",
         active ? "text-fg" : "text-fg/65 hover:text-fg",
-        "after:absolute after:inset-x-3 after:bottom-1.5 after:h-0.5 after:origin-left after:bg-brand after:transition-transform",
+        "after:absolute after:inset-x-2.5 after:bottom-1.5 after:h-0.5 after:origin-left after:bg-brand after:transition-transform",
         active ? "after:scale-x-100" : "after:scale-x-0",
       )}
     >
@@ -161,9 +160,9 @@ function AutomotiveMenu({ items, pathname }: { items: NavLink[]; pathname: strin
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "relative flex min-h-11 items-center gap-1 px-3 text-[13px] font-medium uppercase tracking-[0.12em] transition-colors",
+          "relative flex min-h-11 items-center gap-1 whitespace-nowrap px-2.5 font-display text-[15px] font-medium uppercase tracking-[0.1em] transition-colors 2xl:px-3.5",
           active || open ? "text-fg" : "text-fg/65 hover:text-fg",
-          "after:absolute after:inset-x-3 after:bottom-1.5 after:h-0.5 after:origin-left after:bg-brand after:transition-transform",
+          "after:absolute after:inset-x-2.5 after:bottom-1.5 after:h-0.5 after:origin-left after:bg-brand after:transition-transform",
           active ? "after:scale-x-100" : "after:scale-x-0",
         )}
       >
@@ -250,8 +249,7 @@ function MobileNav({ logoUrl, companyName, phone, automotive, primary, secondary
         {open ? (
           <div className="flex min-h-full flex-col">
             <div className="sticky top-0 z-10 flex h-[72px] items-center justify-between border-b border-border bg-bg/95 px-5 backdrop-blur">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={logoUrl} alt={companyName} width={1024} height={336} className="h-8 w-auto mix-blend-lighten" />
+              <img src={logoUrl} alt={companyName} width={1024} height={336} className="h-8 w-auto mix-blend-lighten [filter:contrast(1.15)]" />
               <button type="button" onClick={close} className="inline-flex size-11 items-center justify-center rounded-sm border border-white/15 hover:border-white/40">
                 <X className="size-5" strokeWidth={1.75} aria-hidden />
                 <span className="sr-only">Close menu</span>
