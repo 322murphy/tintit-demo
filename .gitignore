@@ -1,50 +1,32 @@
-# dependencies
+# dependencies (node_modules is a symlink to node_modules.nosync on iCloud-synced machines)
 /node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+/node_modules.nosync
+
+# next.js
+/.next
+/.next.nosync
+/out/
+
+# local embedded postgres + uploads
+/data
+/data.nosync
 
 # testing
 /coverage
 /test-results
 /playwright-report
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
+/e2e/.cache
 
 # misc
 .DS_Store
 *.pem
-
-# debug
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
 
-# env files
+# env files (never commit secrets)
 .env
 .env.local
 .env.*.local
 
-# vercel
 .vercel
-
-# typescript
 *.tsbuildinfo
 next-env.d.ts
-
-# supabase local
-supabase/.temp
-supabase/.branches
-
-# local embedded postgres
-/data

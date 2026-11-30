@@ -1,37 +1,28 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter, Barlow_Condensed } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const barlow = Barlow_Condensed({ subsets: ["latin"], weight: ["500", "600", "700", "800"], variable: "--font-barlow", display: "swap" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
-  title: {
-    default: "TINT it | Window Tint",
-    template: "%s | TINT it",
-  },
-  description: "Premium automotive, residential, and commercial window tint. Instant quotes. Online booking.",
-  openGraph: {
-    title: "TINT it",
-    description: "Premium window tint. Instant quotes. Online booking.",
-    images: ["/brand/tint-it-logo.png"],
-  },
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  title: { default: "TINT it", template: "%s | TINT it" },
+  description: "Window tint for cars, homes and businesses.",
+  applicationName: "TINT it",
+  icons: { icon: "/icon.png", apple: "/apple-icon.png" },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export const viewport: Viewport = {
+  themeColor: "#0a0a0b",
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-[#0a0a0a] text-white`}>
-        {children}
-      </body>
+    <html lang="en" className={`${inter.variable} ${barlow.variable}`} suppressHydrationWarning>
+      <body>{children}</body>
     </html>
   );
 }

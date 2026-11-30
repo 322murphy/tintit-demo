@@ -1,86 +1,73 @@
-import fs from "node:fs";
 import path from "node:path";
-import postgres from "postgres";
-import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
-import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
+import fs from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { eq } from "drizzle-orm";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+import { drizzle as drizzlePglite, type PgliteDatabase } from "drizzle-orm/pglite";
+import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
+import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import * as schema from "./schema";
-import { profiles } from "./schema";
 
-type AppDb =
-  | ReturnType<typeof drizzlePostgres<typeof schema>>
-  | ReturnType<typeof drizzlePglite<typeof schema>>;
+/**
+ * Both drivers expose the same Drizzle query builder. The app is typed against
+ * the PGlite flavour; the postgres-js instance is structurally compatible.
+ */
+export type Db = PgliteDatabase<typeof schema>;
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type DbOrTx = Db | Tx;
 
-let db: AppDb | null = null;
-let init: Promise<AppDb> | null = null;
+type DbState = { db: Db; driver: "pglite" | "postgres"; ready: Promise<void>; close: () => Promise<void> };
 
-export function isDbConfigured() {
-  return true;
+const globalForDb = globalThis as unknown as { __tintitDb?: DbState };
+
+export function migrationsFolder() {
+  return path.join(process.cwd(), "drizzle");
 }
 
-function postgresReachable() {
-  return process.env.SKIP_DB !== "1" && Boolean(process.env.DATABASE_URL) && process.env.USE_PGLITE !== "1";
-}
-
-async function applySql(execSql: (sql: string) => Promise<unknown>) {
-  const file = path.join(process.cwd(), "drizzle", "0000_nasty_wendigo.sql");
-  const raw = fs.readFileSync(file, "utf8");
-  for (const part of raw.split("--> statement-breakpoint")) {
-    const stmt = part.trim();
-    if (stmt) await execSql(stmt);
+function createState(): DbState {
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    const client = postgres(url, { max: Number(process.env.DATABASE_POOL_MAX ?? 10), prepare: false });
+    const db = drizzlePostgres(client, { schema }) as unknown as Db;
+    return { db, driver: "postgres", ready: Promise.resolve(), close: () => client.end() };
   }
-}
 
-async function createPgliteDb() {
-  const dataDir = path.join(process.cwd(), "data", "pglite");
-  fs.mkdirSync(dataDir, { recursive: true });
-  const client = new PGlite(dataDir);
-  await client.waitReady;
-  const instance = drizzlePglite(client, { schema });
-  const rel = (await client.query("select to_regclass('public.profiles') as rel")) as {
-    rows?: { rel: string | null }[];
-  };
-  if (!rel.rows?.[0]?.rel) {
-    await applySql((sql) => client.exec(sql));
-  }
-  const existing = await instance.select().from(profiles).where(eq(profiles.email, "owner@tintit.local")).limit(1);
-  if (!existing.length) {
-    const { seedDatabase } = await import("../../scripts/seed");
-    await seedDatabase(instance);
-  }
-  return instance;
-}
-
-async function createPostgresDb() {
-  const url = process.env.DATABASE_URL!;
-  const client = postgres(url, { max: 4, connect_timeout: 2, idle_timeout: 10 });
-  return drizzlePostgres(client, { schema });
-}
-
-async function initDb() {
-  if (postgresReachable()) {
-    try {
-      const instance = await createPostgresDb();
-      await instance.select().from(profiles).limit(1);
-      const owner = await instance.select().from(profiles).where(eq(profiles.email, "owner@tintit.local")).limit(1);
-      if (!owner.length) {
-        const { seedDatabase } = await import("../../scripts/seed");
-        await seedDatabase(instance);
-      }
-      return instance;
-    } catch {
-      // fall through to embedded DB
+  const dataDir = process.env.PGLITE_DATA_DIR === "memory://" ? "memory://" : path.resolve(process.cwd(), process.env.PGLITE_DATA_DIR ?? "./data/pglite");
+  if (dataDir !== "memory://") fs.mkdirSync(dataDir, { recursive: true });
+  const client = new PGlite(dataDir, { extensions: { btree_gist } });
+  const db = drizzlePglite(client, { schema });
+  const ready = (async () => {
+    await client.waitReady;
+    await migratePglite(db, { migrationsFolder: migrationsFolder() });
+    if (process.env.DEMO_MODE !== "false" && process.env.SKIP_AUTO_SEED !== "1") {
+      const { ensureDemoSeed } = await import("./seed");
+      await ensureDemoSeed(db);
     }
-  }
-  return createPgliteDb();
+  })();
+  return { db, driver: "pglite", ready, close: () => client.close() };
 }
 
-export async function getDb() {
-  if (db) return db;
-  if (!init) init = initDb();
-  db = await init;
-  return db;
+function state(): DbState {
+  if (!globalForDb.__tintitDb) globalForDb.__tintitDb = createState();
+  return globalForDb.__tintitDb;
 }
 
-export type Database = Awaited<ReturnType<typeof getDb>>;
+/** Resolves once migrations (and, in demo mode, the seed) have completed. */
+export async function getDb(): Promise<Db> {
+  const s = state();
+  await s.ready;
+  return s.db;
+}
+
+export function dbDriver() {
+  return state().driver;
+}
+
+export async function closeDb() {
+  const s = globalForDb.__tintitDb;
+  if (!s) return;
+  globalForDb.__tintitDb = undefined;
+  await s.close();
+}
+
+export { schema };

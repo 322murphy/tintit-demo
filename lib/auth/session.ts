@@ -1,164 +1,139 @@
+import "server-only";
+import { cache } from "react";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
-import { createHash, randomBytes } from "crypto";
-import bcrypt from "bcryptjs";
-import { eq, and, gt, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import { magicLinks, profiles, sessions } from "@/lib/db/schema";
-import { getEnv } from "@/lib/env";
+import { locationMemberships, roles, users } from "@/lib/db/schema";
+import { sessionSecret } from "./crypto";
+import { hasPermission, type Permission } from "./permissions";
+import { AppError } from "@/lib/errors";
 
-export type UserRole = "owner" | "manager" | "sales" | "front_desk" | "installer" | "customer";
+export const SESSION_COOKIE = "tintit_session";
 
-export type SessionUser = {
-  id: string;
+export type Ctx = {
+  orgId: string;
+  userId: string;
+  kind: "staff" | "customer" | "partner";
+  name: string;
   email: string;
-  firstName: string;
-  lastName: string;
-  role: UserRole;
+  roleKey: string;
+  roleName: string;
+  permissions: string[];
+  /** null = all locations */
+  locationIds: string[] | null;
   customerId: string | null;
-  employeeId?: string | null;
+  fleetAccountId: string | null;
 };
 
-const COOKIE = "tintit_session";
-const STAFF_ROLES: UserRole[] = ["owner", "manager", "sales", "front_desk", "installer"];
+const key = () => new TextEncoder().encode(sessionSecret());
 
-function secretKey() {
-  const secret = getEnv().SESSION_SECRET ?? "dev-only-insecure-session-secret-change-me";
-  return new TextEncoder().encode(secret);
-}
-
-export function hashToken(token: string) {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-export async function hashPassword(password: string) {
-  return bcrypt.hash(password, 12);
-}
-
-export async function verifyPassword(password: string, hash: string) {
-  return bcrypt.compare(password, hash);
-}
-
-export async function createSession(profileId: string) {
-  const db = await getDb();
-  const token = randomBytes(32).toString("hex");
-  const tokenHash = hashToken(token);
-  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 14);
-  await db.insert(sessions).values({ profileId, tokenHash, expiresAt });
-  const jwt = await new SignJWT({ sub: profileId, sid: tokenHash })
+export async function createSession(user: { id: string; orgId: string; kind: Ctx["kind"]; sessionVersion: number }) {
+  const maxAge = user.kind === "staff" ? 60 * 60 * 12 : 60 * 60 * 24 * 14;
+  const token = await new SignJWT({ org: user.orgId, kind: user.kind, v: user.sessionVersion })
     .setProtectedHeader({ alg: "HS256" })
-    .setExpirationTime("14d")
-    .sign(secretKey());
-  const jar = await cookies();
-  jar.set(COOKIE, jwt, {
+    .setSubject(user.id)
+    .setIssuedAt()
+    .setExpirationTime(`${maxAge}s`)
+    .sign(key());
+  (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    expires: expiresAt,
+    maxAge,
   });
-  return token;
 }
 
 export async function destroySession() {
-  const jar = await cookies();
-  const token = jar.get(COOKIE)?.value;
-  if (token) {
-    try {
-      const { payload } = await jwtVerify(token, secretKey());
-      const sid = String(payload.sid ?? "");
-      if (sid) {
-        await (await getDb()).delete(sessions).where(eq(sessions.tokenHash, sid));
-      }
-    } catch {
-      // ignore invalid token
-    }
-  }
-  jar.delete(COOKIE);
+  (await cookies()).delete(SESSION_COOKIE);
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
-  const jar = await cookies();
-  const token = jar.get(COOKIE)?.value;
+export const getCtx = cache(async (): Promise<Ctx | null> => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
+  let payload: { sub?: string; org?: string; v?: number };
   try {
-    const { payload } = await jwtVerify(token, secretKey());
-    const profileId = String(payload.sub ?? "");
-    const sid = String(payload.sid ?? "");
-    if (!profileId || !sid) return null;
-    const db = await getDb();
-    const [row] = await db
-      .select()
-      .from(sessions)
-      .where(and(eq(sessions.tokenHash, sid), gt(sessions.expiresAt, new Date())))
-      .limit(1);
-    if (!row) return null;
-    const [profile] = await db.select().from(profiles).where(eq(profiles.id, profileId)).limit(1);
-    if (!profile || !profile.active) return null;
-    return {
-      id: profile.id,
-      email: profile.email,
-      firstName: profile.firstName,
-      lastName: profile.lastName,
-      role: profile.role,
-      customerId: profile.customerId,
-    };
+    ({ payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] }));
   } catch {
     return null;
   }
-}
-
-export async function loginWithPassword(email: string, password: string) {
-  try {
-    const db = await getDb();
-    const [profile] = await db
-      .select()
-      .from(profiles)
-      .where(eq(profiles.email, email.toLowerCase().trim()))
-      .limit(1);
-    if (!profile?.passwordHash || !profile.active) {
-      return { ok: false as const, error: "Invalid email or password" };
-    }
-    const valid = await verifyPassword(password, profile.passwordHash);
-    if (!valid) return { ok: false as const, error: "Invalid email or password" };
-    await db.update(profiles).set({ lastLoginAt: new Date(), updatedAt: new Date() }).where(eq(profiles.id, profile.id));
-    await createSession(profile.id);
-    return { ok: true as const, profile };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Login failed";
-    return { ok: false as const, error: message };
-  }
-}
-
-export function isStaff(role: UserRole) {
-  return STAFF_ROLES.includes(role);
-}
-
-export async function createMagicLink(email: string, purpose = "portal") {
+  if (!payload.sub || !payload.org) return null;
   const db = await getDb();
-  const token = randomBytes(32).toString("hex");
-  const tokenHash = hashToken(token);
-  const expiresAt = new Date(Date.now() + 1000 * 60 * 30);
-  await db.insert(magicLinks).values({
-    email: email.toLowerCase().trim(),
-    tokenHash,
-    purpose,
-    expiresAt,
-  });
-  return token;
-}
-
-export async function consumeMagicLink(token: string) {
-  const db = await getDb();
-  const tokenHash = hashToken(token);
-  const [link] = await db
-    .select()
-    .from(magicLinks)
-    .where(and(eq(magicLinks.tokenHash, tokenHash), isNull(magicLinks.consumedAt), gt(magicLinks.expiresAt, new Date())))
+  const [row] = await db
+    .select({ user: users, role: roles })
+    .from(users)
+    .leftJoin(roles, and(eq(roles.orgId, users.orgId), eq(roles.key, users.roleKey)))
+    .where(and(eq(users.id, payload.sub), eq(users.orgId, payload.org)))
     .limit(1);
-  if (!link) return null;
-  await db.update(magicLinks).set({ consumedAt: new Date() }).where(eq(magicLinks.id, link.id));
-  return link;
+  if (!row || !row.user.isActive || row.user.sessionVersion !== payload.v) return null;
+  let locationIds: string[] | null = null;
+  if (row.user.kind === "staff" && !row.role?.allLocations) {
+    const m = await db.select({ id: locationMemberships.locationId }).from(locationMemberships).where(eq(locationMemberships.userId, row.user.id));
+    locationIds = m.map((x) => x.id);
+  }
+  return {
+    orgId: row.user.orgId,
+    userId: row.user.id,
+    kind: row.user.kind,
+    name: row.user.name,
+    email: row.user.email,
+    roleKey: row.user.roleKey,
+    roleName: row.role?.name ?? row.user.roleKey,
+    permissions: row.user.kind === "staff" ? (row.role?.permissions ?? []) : [],
+    locationIds,
+    customerId: row.user.customerId,
+    fleetAccountId: row.user.fleetAccountId,
+  };
+});
+
+export function can(ctx: Ctx, perm: Permission | Permission[]) {
+  return hasPermission(ctx.permissions, perm);
 }
 
-export { COOKIE as SESSION_COOKIE };
+export function assertCan(ctx: Ctx, perm: Permission | Permission[]) {
+  if (!can(ctx, perm)) throw new AppError("You do not have permission to do that.", "forbidden");
+}
+
+export function canAccessLocation(ctx: Ctx, locationId: string | null | undefined) {
+  if (!locationId || ctx.locationIds === null) return true;
+  return ctx.locationIds.includes(locationId);
+}
+
+/** Page guard: redirects to login, or to the dashboard with a notice when the role lacks access. */
+export async function requireStaff(perm?: Permission | Permission[]): Promise<Ctx> {
+  const ctx = await getCtx();
+  if (!ctx || ctx.kind !== "staff") {
+    const h = await headers();
+    const path = h.get("x-pathname") ?? "/admin";
+    redirect(`/login?next=${encodeURIComponent(path)}`);
+  }
+  if (perm && !can(ctx, perm)) redirect("/admin/forbidden");
+  return ctx;
+}
+
+/** Action guard: throws instead of redirecting so the form can show the error. */
+export async function staffAction(perm?: Permission | Permission[]): Promise<Ctx> {
+  const ctx = await getCtx();
+  if (!ctx || ctx.kind !== "staff") throw new AppError("Your session has expired. Please sign in again.", "unauthorized");
+  if (perm) assertCan(ctx, perm);
+  return ctx;
+}
+
+export async function requireCustomer(): Promise<Ctx & { customerId: string }> {
+  const ctx = await getCtx();
+  if (!ctx || ctx.kind !== "customer" || !ctx.customerId) redirect("/portal/login");
+  return ctx as Ctx & { customerId: string };
+}
+
+export async function requirePartner(): Promise<Ctx & { fleetAccountId: string }> {
+  const ctx = await getCtx();
+  if (!ctx || ctx.kind !== "partner" || !ctx.fleetAccountId) redirect("/partner/login");
+  return ctx as Ctx & { fleetAccountId: string };
+}
+
+export async function clientIp() {
+  const h = await headers();
+  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+}
